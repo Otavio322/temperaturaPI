@@ -35,6 +35,8 @@ CREATE TABLE usuario (
   email           VARCHAR(150)  NOT NULL,
   cnpj            CHAR(14)      NULL,                -- só dígitos; NULL em contas criadas pelo admin
   senha_hash      VARCHAR(255)  NOT NULL,            -- nunca guardar senha pura
+  totp_segredo_enc VARCHAR(255) NULL,                -- segredo do 2FA, criptografado (AES-256-GCM)
+  totp_ativo      BOOLEAN       NOT NULL DEFAULT FALSE,
   perfil          ENUM('PRODUTOR','ANALISTA','ADMIN') NOT NULL DEFAULT 'PRODUTOR',
   ativo           BOOLEAN       NOT NULL DEFAULT TRUE,
   ultimo_login_em DATETIME      NULL,

@@ -1,6 +1,6 @@
 const { pool } = require('../config/db');
 
-const CAMPOS_PUBLICOS = 'id_usuario, nome, email, cnpj, perfil, ativo, ultimo_login_em, criado_em';
+const CAMPOS_PUBLICOS = 'id_usuario, nome, email, cnpj, perfil, ativo, totp_ativo, ultimo_login_em, criado_em';
 
 async function criar({ nome, email, cnpj = null, senhaHash, perfil }) {
   const [resultado] = await pool.execute(
@@ -58,9 +58,35 @@ async function registrarLogin(idUsuario) {
   await pool.execute('UPDATE usuario SET ultimo_login_em = NOW() WHERE id_usuario = :idUsuario', { idUsuario });
 }
 
+async function buscarSegredoTotp(idUsuario) {
+  const [linhas] = await pool.execute(
+    'SELECT totp_segredo_enc, totp_ativo FROM usuario WHERE id_usuario = :idUsuario',
+    { idUsuario }
+  );
+  return linhas[0] || null;
+}
+
+async function salvarSegredoTotp(idUsuario, segredoEnc) {
+  await pool.execute(
+    'UPDATE usuario SET totp_segredo_enc = :segredoEnc, totp_ativo = FALSE WHERE id_usuario = :idUsuario',
+    { idUsuario, segredoEnc }
+  );
+}
+
+async function ativarTotp(idUsuario) {
+  await pool.execute('UPDATE usuario SET totp_ativo = TRUE WHERE id_usuario = :idUsuario', { idUsuario });
+}
+
+async function desativarTotp(idUsuario) {
+  await pool.execute(
+    'UPDATE usuario SET totp_ativo = FALSE, totp_segredo_enc = NULL WHERE id_usuario = :idUsuario',
+    { idUsuario }
+  );
+}
+
 async function excluir(idUsuario) {
   const [resultado] = await pool.execute('DELETE FROM usuario WHERE id_usuario = :idUsuario', { idUsuario });
   return resultado.affectedRows > 0;
 }
 
-module.exports = { criar, buscarPorId, buscarPorEmailComSenha, emailEmUso, listar, atualizar, atualizarSenha, registrarLogin, excluir };
+module.exports = { criar, buscarPorId, buscarPorEmailComSenha, emailEmUso, listar, atualizar, atualizarSenha, registrarLogin, buscarSegredoTotp, salvarSegredoTotp, ativarTotp, desativarTotp, excluir };
