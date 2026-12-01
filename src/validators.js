@@ -137,7 +137,16 @@ const accountDelete = z.object({ confirm: z.boolean().optional() }).strict();
 
 module.exports = {
   registrar: z.object({ nome, email, cnpj, senha }).strict(),
-  login: z.object({ email, senha: z.string().min(1).max(128) }).strict(),
+  login: z.object({
+    email,
+    senha: z.string().min(1).max(128),
+    codigo: z.string().regex(/^\d{6}$/, 'Informe os 6 dígitos do código').optional(),
+  }).strict(),
+  codigo2fa: z.object({ codigo: z.string().regex(/^\d{6}$/, 'Informe os 6 dígitos do código') }).strict(),
+  desativar2fa: z.object({
+    senha: z.string().min(1).max(128),
+    codigo: z.string().regex(/^\d{6}$/, 'Informe os 6 dígitos do código'),
+  }).strict(),
   trocarSenha: z.object({ senhaAtual: z.string().min(1).max(128), novaSenha: senha }).strict(),
 
   criarUsuario: z.object({ nome, email, senha, perfil }).strict(),
