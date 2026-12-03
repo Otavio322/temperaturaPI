@@ -188,7 +188,7 @@ Autenticação: `Authorization: Bearer <token>` (JWT).
 
 - **Onde ver as execuções:** aba **Actions** do repositório no GitHub.
 - **Deploy do backend:** o serviço do Render está ligado a este repositório e republica a cada push
-  na `main`. [CONFIRMAR: "somente depois de o CI passar" se o auto-deploy estiver em *After CI Checks Pass*.]
+  na `main` (Auto-Deploy ativo). A infraestrutura do serviço está descrita no `render.yaml`.
 - **Deploy do front:** o Netlify republica a cada push na `main` do repositório do front.
 - Em ambos, o deploy não é manual: ninguém envia arquivos nem clica em "publicar".
 

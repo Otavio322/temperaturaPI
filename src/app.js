@@ -33,7 +33,16 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
+app.get('/api/health', async (req, res) => {
+  const time = new Date().toISOString();
+  try {
+    const { pool } = require('./config/db');
+    await pool.query('SELECT 1');
+    res.json({ ok: true, banco: 'ok', time });
+  } catch {
+    res.status(503).json({ ok: false, banco: 'indisponivel', time });
+  }
+});
 app.use('/api/autenticacao', require('./routes/autenticacao.routes'));
 app.use('/api/usuarios', require('./routes/usuarios.routes'));
 app.use('/api/propriedades', require('./routes/propriedades.routes'));
