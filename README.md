@@ -6,7 +6,7 @@ MySQL, gera alertas quando a leitura sai da faixa ideal da fruta de cada setor e
 Um painel web consome a API.
 
 Este repositório contém o **backend** (API, banco e rotina de previsão). O **front-end** fica em
-um repositório à parte: [PREENCHER LINK DO REPOSITÓRIO DO FRONT].
+um repositório à parte: [Climora-frontend](https://github.com/SabrinaBSilva/Climora-frontend).
 
 ## Sistema publicado
 
@@ -67,9 +67,10 @@ Pontos importantes:
 - `usuario.perfil` aceita `PRODUTOR`, `ANALISTA` e `ADMIN`.
 
 ### Backup
-[PREENCHER conforme o plano do banco no Clever Cloud. Planos pagos têm backup diário automático com
-retenção de 7 dias, baixável no painel. O plano gratuito (DEV) não tem backup: nesse caso, escreva isso
-e descreva o `mysqldump` manual que vocês fazem.]
+O banco está no plano gratuito (DEV) da Clever Cloud, que é voltado para testes e não tem backup automático.
+Como o projeto é um protótipo, aceitamos esse risco por enquanto. Se precisarmos preservar o histórico, a
+alternativa é gerar uma cópia manual com `mysqldump`. Em produção, o plano seria um dedicado, que inclui
+backup diário com retenção de 7 dias, disponível no painel da Clever Cloud.
 
 ## Perfis de acesso
 
@@ -319,7 +320,11 @@ Fontes: [Render](https://render.com/pricing), [Netlify](https://www.netlify.com/
 - Autenticação em dois fatores (TOTP, com QR code para Google Authenticator) ainda não implementada.
 - Não há recuperação de senha por e-mail.
 - O limite de requisições é em memória (veja Escalabilidade).
-- [PREENCHER dificuldades que a equipe enfrentou, para o relatório.]
+- **Dificuldades que enfrentamos:**
+  - No Windows, as políticas de Controle de Aplicativo bloquearam extensões do SQLAlchemy (`_util_cy`). Por isso rodamos o módulo de ML no Google Colab, conectado direto ao banco da Clever Cloud, com as credenciais guardadas nos Colab Secrets.
+  - Os sensores 1 e 2 ainda não têm histórico suficiente, então treinamos e validamos o modelo com uma base de apoio (INMET Cabrobó, Sensor 3).
+  - Na checagem, os sensores 1 e 2 estavam sem leituras recentes, então ainda não há previsões vencidas para comparar com a temperatura real.
+  - A previsão de +6h já é gravada no banco, mas ainda não aparece no painel.
 
 ## Arduino/ESP32
 
