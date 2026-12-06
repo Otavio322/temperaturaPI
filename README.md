@@ -221,8 +221,10 @@ O resultado pode ser comparado com a temperatura real por `src/db/avaliar_previs
 **Estado da integração:** a previsão é gravada no banco do Climora. A rota da API e a exibição no painel
 ainda não leem `previsao_temperatura` (próximo passo).
 
-Documentação técnica completa: `docs/Documentação tecnica ML.txt`. Relatório de execução:
-`docs/relatorio_climora_2av.md`. Gráfico de validação: `docs/grafico_validacao_climora.png`.
+Documentação técnica completa: [`docs/DocumentacaoClimora.txt`](docs/DocumentacaoClimora.txt). Relatório de execução:
+[`docs/RelatorioClimora.md`](docs/RelatorioClimora.md). Gráfico de validação:
+[`docs/grafico_validacao_climora.png`](docs/grafico_validacao_climora.png). Base histórica usada como proxy:
+[`docs/generatedBy_react-csv.csv`](docs/generatedBy_react-csv.csv). Prints de evidência: pasta [`docs/Evidencias/`](docs/Evidencias/).
 
 ## CI/CD
 
