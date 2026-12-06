@@ -1,0 +1,170 @@
+# DOCUMENTAÇÃO TÉCNICA — PREVISÃO DE TEMPERATURA DO CLIMORA
+
+Equipe: Equipe Climora
+Integrantes: Arlane, Daniel Cabral, Dayane Oliveira, Ian Gabriel, Otávio Augusto e Sabrina Beatriz
+
+Sistema publicado:
+- Front-end (Netlify): https://appclimora.netlify.app
+- API (Render): https://temperaturapi.onrender.com
+
+---
+
+## 1. Problema
+
+O Climora monitora as condições do tempo em propriedades agrícolas. A ideia é que quem cuida da área consiga se organizar com base no que os sensores estão medindo.
+
+A temperatura influencia o desenvolvimento das culturas e o planejamento do trabalho no campo. Só saber a temperatura de agora ajuda pouco: o produtor precisa ter uma noção de como ela vai estar nas próximas horas para agir antes. Por isso escolhemos prever a temperatura com seis horas de antecedência.
+
+Usamos IA aqui porque a temperatura ao longo do dia depende ao mesmo tempo do horário, do que aconteceu nas horas anteriores e da época do ano, e essa mistura é difícil de resolver com regras fixas.
+
+## 2. Objetivo da solução
+
+Treinar um modelo que estime a temperatura daqui a 6 horas (+6h) a partir do histórico de leituras dos sensores. A previsão é gravada na tabela `previsao_temperatura` do banco do Climora, para que depois possa ser comparada com a temperatura que realmente aconteceu.
+
+## 3. Arquitetura
+
+O caminho dos dados é este:
+
+Sensores → histórico climático (MySQL) → preparação dos dados → Random Forest → previsão → banco (`previsao_temperatura`) → sistema Climora
+
+Na prática, as partes se ligam assim:
+
+1. O ESP32 com sensor DHT22 mede temperatura e umidade no campo.
+2. O ThingSpeak recebe essas leituras.
+3. O backend em Node.js (hospedado no Render) busca os dados no ThingSpeak e salva no MySQL.
+4. O MySQL, no Clever Cloud, guarda o histórico na tabela `leitura_climatica`.
+5. O módulo em Python (pasta `ml/`) limpa os dados, treina o modelo e gera as previsões.
+6. O Scikit-learn fornece o `RandomForestRegressor`.
+7. As previsões voltam para o MySQL, na tabela `previsao_temperatura`.
+8. O painel web, publicado no Netlify, consome a API do sistema.
+
+## 4. Dados utilizados
+
+Os dados vêm da tabela `leitura_climatica`. Em 05/12/2026, os registros válidos (`valida = TRUE`) eram estes:
+
+- Sensor 1: 2.660 leituras, de 25/09/2026 a 25/11/2026.
+- Sensor 2: 3.387 leituras, de 01/10/2026 a 04/12/2026.
+- Sensor 3 (`INMET_A329_CABROBO`): 4.211 leituras, de 01/01/2025 a 01/07/2025.
+
+Os sensores 1 e 2 ainda não têm muito histórico, então usamos o Sensor 3 como base de treino e validação. Ele guarda dados da estação A329 do INMET, em Cabrobó, e funciona como uma base de apoio (proxy). Deixamos esse sensor inativo para ele não se misturar com a coleta em tempo real. O CSV dessa base segue junto com a entrega.
+
+Cada leitura tem três atributos: `medido_em` (data e hora), `temperatura` (°C) e `umidade` (%). O que queremos prever é a temperatura 6 horas depois do horário de referência.
+
+Além da temperatura e da umidade do momento, o modelo recebe variáveis calculadas a partir do histórico:
+
+- a temperatura de 1, 2, 3, 6, 12 e 24 horas antes (`t_lag1` a `t_lag24`);
+- a média da temperatura nas últimas 6 horas;
+- a hora do dia;
+- o dia do ano.
+
+Escolhemos essas porque a temperatura repete um ciclo a cada dia, muda ao longo do ano e depende do que aconteceu nas horas anteriores. Ficam de fora as leituras incompletas, inválidas ou fora de faixas possíveis (detalhes na seção 7).
+
+O código também sabe aproveitar previsões do tempo guardadas nas tabelas `climapi_coleta` e `climapi_ponto`, quando elas existem para a propriedade do sensor.
+
+## 5. Tecnologia escolhida
+
+Usamos aprendizado de máquina supervisionado, com o `RandomForestRegressor` do Scikit-learn. O Random Forest treina várias árvores de decisão em partes diferentes dos dados e combina as respostas, o que deixa a estimativa mais estável do que a de uma árvore sozinha.
+
+## 6. Justificativa
+
+Prever uma temperatura em °C é um problema de regressão, e o Random Forest resolve bem isso. Ele consegue captar relações que não são lineares, como o efeito combinado da hora do dia com a temperatura das últimas horas, e a gente não precisa escrever regras manuais para cada situação. Também é fácil de rodar com o Scikit-learn, funciona com poucas variáveis, não precisa de GPU nem de uma quantidade enorme de dados, e o erro pode ser medido direto em °C com o MAE.
+
+Regressão linear e modelos clássicos de séries temporais também seriam opções. Nesta etapa não chegamos a testá-los. A única comparação que fizemos foi com a persistência, que está explicada na seção 9.
+
+Como limitações da escolha, o Random Forest não extrapola bem valores muito diferentes dos que viu no treino e é mais difícil de explicar do que uma regressão linear.
+
+## 7. Preparação dos dados
+
+A preparação está em `ml/limpeza.py` e `ml/comum.py`. Os passos, em ordem:
+
+1. Converter a data e hora para o formato datetime.
+2. Converter temperatura e umidade para número.
+3. Remover registros nulos ou inválidos.
+4. Descartar temperaturas fora do intervalo de -40 °C a 85 °C.
+5. Descartar umidade fora de 0% a 100%.
+6. Organizar a série em intervalos de 1 hora.
+7. Preencher buracos pequenos por interpolação, no máximo 3 horas seguidas.
+8. Criar as variáveis de histórico descritas na seção 4.
+
+## 8. Implementação
+
+Os arquivos ficam na pasta `ml/`:
+
+- `limpeza.py` faz a limpeza e a organização da série.
+- `comum.py` conecta no banco, lê os dados e monta as variáveis.
+- `treinar.py` faz o treino manual, com 300 árvores.
+- `prever.py` carrega um modelo treinado e gera uma previsão.
+- `automatico.py` treina, avalia e grava as previsões sozinho.
+
+Na rotina automática usamos 200 árvores, `random_state=42` e horizonte de 6 horas. Ela só treina se houver pelo menos 336 horas válidas, ou seja, duas semanas de dados.
+
+Em resumo, entra a série horária de temperatura e umidade de um sensor, passa pela limpeza e pelo modelo, e sai a previsão de +6h gravada em `previsao_temperatura`.
+
+Tivemos um problema de ambiente. No Windows local, as políticas de Controle de Aplicativo bloquearam o carregamento de extensões Cython/DLL (`_util_cy`) do SQLAlchemy. Por isso passamos a rodar tudo no Google Colab, com as credenciais do banco guardadas nos Colab Secrets. Lá o `automatico.py` conectou na Clever Cloud e verificou os sensores normalmente.
+
+## 9. Avaliação
+
+Usamos o MAE (erro absoluto médio): a média da diferença, em °C, entre a temperatura prevista e a real. Quanto menor, melhor.
+
+Para saber se o modelo vale a pena, comparamos com a persistência, que simplesmente repete a última temperatura conhecida como se fosse a previsão. Se o modelo não errar menos que isso, ele não serve para nada.
+
+Dividimos os dados por ordem de tempo: os primeiros 80% para treino e os últimos 20% para teste, sem embaralhar. Assim o modelo não enxerga o futuro durante o treino.
+
+## 10. Resultados
+
+Na série do Sensor 3 (`INMET_A329_CABROBO`, 4.211 leituras válidas), com horizonte de +6h, o resultado no teste foi:
+
+| Modelo | MAE (°C) |
+|---|---|
+| Random Forest Regressor (+6h) | 1,04 |
+| Persistência | 3,83 |
+
+O Random Forest reduziu o erro em 2,79 °C. Isso quer dizer que o erro dele é cerca de 27% do erro da persistência, ou seja, uma redução de aproximadamente 72,8%.
+
+O gráfico `grafico_validacao_climora.png` mostra um trecho do conjunto de teste, de fim de junho até 01/07/2025, com a temperatura real, a previsão do Random Forest e a persistência. Nesse trecho o MAE é 1,12 °C para o Random Forest e 3,82 °C para a persistência. É um pouco diferente do resultado geral só porque o gráfico mostra uma janela menor.
+
+Olhando o gráfico, dá para ver o seguinte. A persistência erra muito porque a curva dela é praticamente a temperatura real atrasada em 6 horas, então fica fora de fase nos picos e nas quedas. O Random Forest segue melhor o sobe e desce do dia e acerta mais perto o horário das máximas e mínimas. Os maiores erros dele acontecem nos extremos e em dias diferentes do padrão. Em alguns picos ele fica abaixo do real, como em 25/06, quando a máxima passou de 31 °C e a previsão ficou perto de 29,5 °C. Em dias mais frescos, como 30/06, ele tende a prever mais quente do que foi. Isso já era esperado, já que o modelo só enxerga o histórico de temperatura e não sabe de mudanças de tempo.
+
+Também comparamos o erro no treino com o erro no teste, para ver se havia overfitting ou underfitting. Rodamos as funções do próprio `ml/comum.py` no Sensor 3, com 200 árvores, `random_state=42` e a mesma divisão 80/20:
+
+| Conjunto | MAE (°C) |
+|---|---|
+| Treino | 0,27 |
+| Teste | 1,04 |
+
+Não há underfitting, porque o erro de 0,27 °C no treino mostra que o modelo aprende bem os padrões. Há overfitting em nível moderado: o erro de teste é quase 3,9 vezes o de treino, uma diferença de 0,77 °C, o que é comum em Random Forest, que se ajusta bastante aos dados que viu. Mesmo assim o resultado continua útil, porque 1,04 °C está bem abaixo dos 3,83 °C da persistência, e o teste usa só períodos posteriores ao treino. Para melhorar, dá para usar mais meses de dados (até fechar um ano), limitar a profundidade das árvores ou o tamanho das folhas, e fazer validação cruzada temporal.
+
+Por fim, rodamos o `avaliar_previsoes.sql`, que compara `previsao_temperatura` com as médias horárias de `leitura_climatica`. Até a data deste documento havia 0 previsões com `temperatura_real` preenchida, porque os sensores 1 e 2 estavam sem leituras recentes na janela de operação e não havia previsões vencidas esperando conferência.
+
+## 11. Integração com o sistema
+
+Hoje o script em Python lê `leitura_climatica` e grava as previsões de +6h em `previsao_temperatura`, no mesmo MySQL que a API usa. Existe um workflow do GitHub Actions configurado para rodar isso automaticamente (`previsao.yml`). Com o tempo, comparar a previsão salva com a leitura real vai permitir acompanhar o erro do modelo em uso.
+
+O que ainda não está pronto é a parte visual. A tela de previsões do painel (https://appclimora.netlify.app) mostra as recomendações por cultura e ainda não exibe a previsão de +6h. O passo que falta é criar uma rota na API (https://temperaturapi.onrender.com) que leia `previsao_temperatura` e mostrar esse dado na tela.
+
+O caminho do valor, então, é: leituras dos sensores → modelo de +6h → `previsao_temperatura` → acompanhamento da área e apoio aos alertas.
+
+## 12. Limitações
+
+- Treinamos e validamos com uma base de apoio (INMET Cabrobó, de janeiro a julho de 2025), e não com o histórico longo dos sensores das propriedades.
+- A base cobre só cerca de seis meses, então não pega todas as estações do ano.
+- Na hora da checagem, os sensores 1 e 2 estavam sem leituras recentes na janela de operação.
+- Ainda não fizemos validação cruzada, comparação com outros algoritmos nem ajuste de hiperparâmetros.
+- Existe overfitting moderado (0,27 °C no treino contra 1,04 °C no teste).
+- Mudanças bruscas de tempo são o ponto mais difícil quando o modelo olha só o histórico local.
+- A qualidade da previsão depende do bom funcionamento dos sensores e da consistência das leituras.
+- O treino automático precisa de pelo menos duas semanas de dados horários.
+- O front-end ainda não mostra a previsão de +6h.
+
+## 13. Próximos passos
+
+1. Criar a rota na API para `previsao_temperatura` e mostrar a previsão de +6h na tela.
+2. Normalizar a coleta dos sensores 1 e 2 e acompanhar o erro real com o `avaliar_previsoes.sql`.
+3. Retreinar com os dados das próprias propriedades quando houver histórico suficiente.
+4. Testar regressão linear e modelos de séries temporais, com validação cruzada temporal.
+5. Ajustar hiperparâmetros, como a profundidade máxima e o tamanho mínimo das folhas, para reduzir o overfitting.
+6. Incluir outras métricas, como o RMSE, e testar variáveis meteorológicas externas.
+
+## Conclusão
+
+Com o `RandomForestRegressor` (+6h), o Climora chegou a um MAE de 1,04 °C no teste, contra 3,83 °C da persistência, uma redução de 2,79 °C na série do Sensor 3 (`INMET_A329_CABROBO`, 4.211 leituras válidas). Mesmo com um overfitting moderado (0,27 °C no treino e 1,04 °C no teste), o ganho em relação ao baseline é claro. Os próximos passos são levar a previsão para a tela do sistema e validar o modelo com mais histórico dos sensores.
