@@ -290,8 +290,29 @@ Depois coloque a URL gerada em `CORS_ORIGINS` no Render e reinicie o serviço.
 
 ## Custos
 
-[PREENCHER na etapa de custos: estimativa mensal do uso atual e de um cenário com 10 vezes mais
-usuários, para Render, Netlify e Clever Cloud, com as capturas dos preços oficiais.]
+O Climora é, por enquanto, um protótipo acadêmico, então usamos os planos gratuitos de cada serviço.
+Os valores abaixo vêm das páginas oficiais de preços consultadas em 05/12/2026 e podem mudar.
+
+**Uso atual (protótipo): US$ 0 por mês.**
+
+| Serviço | Plano usado | Custo mensal |
+|---|---|---|
+| Render (API) | Web Service gratuito, 512 MB de RAM | US$ 0 |
+| Netlify (front-end) | Free, com 300 créditos | US$ 0 |
+| Clever Cloud (MySQL) | DEV, gratuito, para testes | US$ 0 |
+| ThingSpeak e GitHub Actions | Planos gratuitos | US$ 0 |
+
+**Cenário com 10 vezes mais usuários.** Nesse cenário o sistema deixaria de ser um protótipo e alguns planos gratuitos não seriam mais adequados:
+
+| Serviço | O que muda | Custo mensal estimado |
+|---|---|---|
+| Render | O plano gratuito tem limites de uso e deixa a API "dormindo" quando fica ociosa, o que interrompe a coleta do ThingSpeak. Seria preciso um plano pago, como o de menos de 1 CPU (512 MB) | US$ 7 (ou US$ 25 para 1 CPU e 2 GB, se a carga exigir) |
+| Netlify | O front é estático e leve. Pode continuar no Free, mas com mais acessos o consumo de banda gasta os créditos (20 créditos por GB), e então valeria o plano Personal | US$ 0 a US$ 9 |
+| Clever Cloud | O DEV é só para testes, com desempenho menor e sem backup. Em produção seria preciso um plano dedicado, que inclui backup diário com retenção de 7 dias | a confirmar no calculador de custos do site (cobrança por segundo, conforme o tamanho) |
+
+Com isso, o custo total passaria de US$ 0 para algo na faixa de US$ 7 a US$ 34 por mês mais o plano dedicado do banco, cujo valor depende do tamanho escolhido e não foi fechado nesta etapa.
+
+Fontes: [Render](https://render.com/pricing), [Netlify](https://www.netlify.com/pricing/) e [Clever Cloud](https://www.clever.cloud/pricing).
 
 ## Limitações e próximos passos
 
